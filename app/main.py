@@ -242,6 +242,8 @@ async def optimizer_reliability(payload: ReliabilityInput) -> dict:
 
 @app.post("/api/v1/optimizer/dashboard", dependencies=[Depends(require_api_key)])
 async def optimizer_dashboard(payload: DashboardInput) -> dict:
+    if any(x < 0 or x > 10_000_000 for x in payload.hashrate_samples_ths):
+        raise HTTPException(status_code=422, detail="Hashrate samples must be between 0 and 10,000,000 TH/s")
     allocation = optimization.allocate_capacity(payload.target_ths,
         [p.model_dump() for p in payload.providers], payload.reserve_fraction, payload.ceiling_ths)
     forecast = optimization.forecast_hashrate(payload.hashrate_samples_ths, payload.alpha)
