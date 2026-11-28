@@ -123,3 +123,138 @@ async def record_observed_payout(payload: PayoutObserved) -> dict:
 @app.get("/api/v1/payouts", dependencies=[Depends(require_api_key)])
 async def list_payouts() -> dict:
     return {"items": payout_records, "count": len(payout_records), "note": "In-memory demo storage; configure persistent database before production."}
+
+
+# Six-algorithm optimization API. Inputs are explicitly supplied telemetry, not live integrations.
+from . import optimizer as optimization
+
+
+class ProviderInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80)
+    verified_capacity_ths: float = Field(default=0, ge=0, le=10_000_000)
+    quality: float = Field(default=1, ge=0, le=1)
+    latency_ms: float = Field(default=0, ge=0, le=600_000)
+    cost_per_th_day: float = Field(default=1, gt=0, le=1_000_000)
+
+
+class AllocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_ths: float = Field(default=5000, gt=0, le=10_000)
+    reserve_fraction: float = Field(default=.05, ge=0, le=.5)
+    ceiling_ths: float = Field(default=10_000, gt=0, le=10_000)
+    providers: list[ProviderInput] = Field(default_factory=list, max_length=100)
+
+
+class ForecastInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    samples_ths: list[float] = Field(min_length=1, max_length=1000)
+    alpha: float = Field(default=.35, gt=0, le=1)
+
+
+class RegionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_id: str = Field(min_length=1, max_length=80)
+    energy: float = Field(ge=0, le=1)
+    cooling: float = Field(ge=0, le=1)
+    network: float = Field(ge=0, le=1)
+    grid: float = Field(ge=0, le=1)
+    reliability: float = Field(ge=0, le=1)
+
+
+class GeoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    regions: list[RegionInput] = Field(default_factory=list, max_length=100)
+
+
+class PowerInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hashrate_ths: float = Field(ge=0, le=10_000)
+    efficiency_j_th: float = Field(gt=0, le=200)
+    pue: float = Field(ge=1, le=3)
+    electricity_usd_kwh: float = Field(ge=0, le=100)
+
+
+class ReliabilityProvider(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80)
+    verified_spare_ths: float = Field(default=0, ge=0, le=10_000_000)
+    heartbeat_ok: bool = False
+    pool_connected: bool = False
+    share_acceptance_ok: bool = False
+    telemetry_fresh: bool = False
+
+
+class ReliabilityInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    providers: list[ReliabilityProvider] = Field(default_factory=list, max_length=100)
+    reserve_ths: float = Field(default=0, ge=0, le=10_000)
+
+
+class DashboardInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_ths: float = Field(default=5000, gt=0, le=10_000)
+    ceiling_ths: float = Field(default=10_000, gt=0, le=10_000)
+    reserve_fraction: float = Field(default=.05, ge=0, le=.5)
+    providers: list[ProviderInput] = Field(default_factory=list, max_length=100)
+    hashrate_samples_ths: list[float] = Field(default_factory=lambda: [0.0], min_length=1, max_length=1000)
+    alpha: float = Field(default=.35, gt=0, le=1)
+    regions: list[RegionInput] = Field(default_factory=list, max_length=100)
+    efficiency_j_th: float = Field(default=9.5, gt=0, le=200)
+    pue: float = Field(default=1.10, ge=1, le=3)
+    electricity_usd_kwh: float = Field(default=.08, ge=0, le=100)
+    reliability_providers: list[ReliabilityProvider] = Field(default_factory=list, max_length=100)
+    reserve_ths: float = Field(default=0, ge=0, le=10_000)
+    max_daily_cost_usd: float = Field(default=1_000_000, ge=0, le=100_000_000)
+    shadow_mode: bool = True
+
+
+@app.post("/api/v1/optimizer/allocate", dependencies=[Depends(require_api_key)])
+async def optimizer_allocate(payload: AllocationInput) -> dict:
+    return optimization.allocate_capacity(payload.target_ths, [p.model_dump() for p in payload.providers],
+                                          payload.reserve_fraction, payload.ceiling_ths)
+
+
+@app.post("/api/v1/optimizer/forecast", dependencies=[Depends(require_api_key)])
+async def optimizer_forecast(payload: ForecastInput) -> dict:
+    if any(x < 0 or x > 10_000_000 for x in payload.samples_ths):
+        raise HTTPException(status_code=422, detail="Hashrate samples must be between 0 and 10,000,000 TH/s")
+    return optimization.forecast_hashrate(payload.samples_ths, payload.alpha)
+
+
+@app.post("/api/v1/optimizer/geo-score", dependencies=[Depends(require_api_key)])
+async def optimizer_geo_score(payload: GeoInput) -> dict:
+    return {"regions": optimization.geo_suitability([r.model_dump() for r in payload.regions]),
+            "location_source": "operator_supplied_normalized_scores"}
+
+
+@app.post("/api/v1/optimizer/power-cost", dependencies=[Depends(require_api_key)])
+async def optimizer_power_cost(payload: PowerInput) -> dict:
+    return optimization.power_cost(payload.hashrate_ths, payload.efficiency_j_th,
+                                    payload.pue, payload.electricity_usd_kwh)
+
+
+@app.post("/api/v1/optimizer/reliability", dependencies=[Depends(require_api_key)])
+async def optimizer_reliability(payload: ReliabilityInput) -> dict:
+    return optimization.reliability_failover([p.model_dump() for p in payload.providers],
+                                             payload.reserve_ths)
+
+
+@app.post("/api/v1/optimizer/dashboard", dependencies=[Depends(require_api_key)])
+async def optimizer_dashboard(payload: DashboardInput) -> dict:
+    allocation = optimization.allocate_capacity(payload.target_ths,
+        [p.model_dump() for p in payload.providers], payload.reserve_fraction, payload.ceiling_ths)
+    forecast = optimization.forecast_hashrate(payload.hashrate_samples_ths, payload.alpha)
+    regions = optimization.geo_suitability([r.model_dump() for r in payload.regions])
+    energy = optimization.power_cost(allocation["allocated_ths"], payload.efficiency_j_th,
+                                     payload.pue, payload.electricity_usd_kwh)
+    reliability = optimization.reliability_failover(
+        [p.model_dump() for p in payload.reliability_providers], payload.reserve_ths)
+    recommendation = optimization.adaptive_recommendation(
+        forecast, allocation, energy, reliability, payload.max_daily_cost_usd, payload.shadow_mode)
+    return {"engine": "satoshi-ai-optimizer-v1", "mode": "simulation_from_supplied_inputs",
+            "algorithms": {"capacity_allocator": allocation, "hashrate_forecast": forecast,
+                "geo_suitability": regions, "power_cost": energy,
+                "reliability_failover": reliability, "adaptive_controller": recommendation},
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "notice": "Not connected to a live pool, miner fleet, provider API, GPS, or hardware controller."}
