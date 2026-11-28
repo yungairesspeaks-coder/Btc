@@ -17,6 +17,8 @@ class MainActivity : Activity() {
     private lateinit var baseUrl: EditText
     private lateinit var apiKey: EditText
     private lateinit var target: EditText
+    private lateinit var capacity: EditText
+    private lateinit var measuredHashrate: EditText
     private lateinit var efficiency: EditText
     private lateinit var pue: EditText
     private lateinit var cost: EditText
@@ -46,6 +48,8 @@ class MainActivity : Activity() {
         apiKey = field(root, "API key (used for this session only)", "")
         apiKey.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         target = field(root, "Target hashrate (TH/s)", "5000")
+        capacity = field(root, "Verified available provider capacity (TH/s)", "0")
+        measuredHashrate = field(root, "Latest measured hashrate (TH/s)", "0")
         efficiency = field(root, "ASIC efficiency (J/TH)", "9.5")
         pue = field(root, "Facility PUE", "1.10")
         cost = field(root, "Electricity price (USD/kWh)", "0.08")
@@ -76,6 +80,8 @@ class MainActivity : Activity() {
             return
         }
         val targetValue = target.text.toString().toDoubleOrNull()
+        val capacityValue = capacity.text.toString().toDoubleOrNull()
+        val measuredValue = measuredHashrate.text.toString().toDoubleOrNull()
         val efficiencyValue = efficiency.text.toString().toDoubleOrNull()
         val pueValue = pue.text.toString().toDoubleOrNull()
         val costValue = cost.text.toString().toDoubleOrNull()
