@@ -5,7 +5,7 @@ import hmac
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi import FastAPI, Header, HTTPException, Depends, Query
 from pydantic import BaseModel, Field, ConfigDict
 
 app = FastAPI(
@@ -53,12 +53,12 @@ async def health() -> dict:
 
 @app.get("/api/v1/fleet/estimate", dependencies=[Depends(require_api_key)])
 async def fleet_estimate(
-    hashrate_ths: float = Field(default=5000, gt=0, le=10_000_000),
-    efficiency_j_th: float = Field(default=9.5, gt=0, le=200),
-    pue: float = Field(default=1.10, ge=1, le=3),
-    uptime: float = Field(default=0.97, gt=0, le=1),
-    power_price_usd_kwh: float = Field(default=0.08, ge=0, le=100),
-    machine_hashrate_ths: float = Field(default=580, gt=0, le=100_000),
+    hashrate_ths: float = Query(default=5000, gt=0, le=10_000_000),
+    efficiency_j_th: float = Query(default=9.5, gt=0, le=200),
+    pue: float = Query(default=1.10, ge=1, le=3),
+    uptime: float = Query(default=0.97, gt=0, le=1),
+    power_price_usd_kwh: float = Query(default=0.08, ge=0, le=100),
+    machine_hashrate_ths: float = Query(default=580, gt=0, le=100_000),
 ) -> dict:
     it_kw = hashrate_ths * efficiency_j_th / 1000
     facility_kw = it_kw * pue
