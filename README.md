@@ -51,3 +51,54 @@ If APP_API_KEY is configured, send it as X-API-Key for protected API routes. Hea
 
 ## Status
 Development starter only. No ASICs, pool credentials, wallet ownership verification, live payout automation, or production safety certification are included.
+
+
+## Six-algorithm optimizer
+
+The optimization engine is implemented in `app/optimizer.py` and exposed through protected FastAPI routes:
+
+- `POST /api/v1/optimizer/allocate` — square-root weighted provider allocation, bounded by supplied verified capacity
+- `POST /api/v1/optimizer/forecast` — EWMA hashrate forecast and descriptive variability range
+- `POST /api/v1/optimizer/geo-score` — normalized operator-supplied energy, cooling, network, grid, and reliability scoring
+- `POST /api/v1/optimizer/power-cost` — IT/facility power and electricity cost
+- `POST /api/v1/optimizer/reliability` — healthy spare-capacity and failover eligibility assessment
+- `POST /api/v1/optimizer/dashboard` — combined six-algorithm output for the Android dashboard
+
+The Android starter is in `app/src/main/java/com/yungaires/satoshi/MainActivity.kt`. It sends an HTTPS request to the combined dashboard endpoint. Enter the deployed API base URL, API key, target, **verified available capacity**, latest measured hashrate, ASIC efficiency, PUE, and electricity price. API key is held only in the current screen/session and is not persisted by the app.
+
+### Example dashboard request
+
+```json
+{
+  "target_ths": 5000,
+  "ceiling_ths": 10000,
+  "reserve_fraction": 0.05,
+  "providers": [
+    {
+      "id": "provider-a",
+      "verified_capacity_ths": 6000,
+      "quality": 0.98,
+      "latency_ms": 45,
+      "cost_per_th_day": 1.0
+    }
+  ],
+  "hashrate_samples_ths": [4800, 4900, 5000],
+  "alpha": 0.35,
+  "regions": [],
+  "efficiency_j_th": 9.5,
+  "pue": 1.10,
+  "electricity_usd_kwh": 0.08,
+  "reliability_providers": [],
+  "reserve_ths": 0,
+  "max_daily_cost_usd": 1000000,
+  "shadow_mode": true
+}
+```
+
+### Run tests
+
+```bash
+pytest -q
+```
+
+Geo scores must be supplied by the operator or a separately integrated, permissioned data source. The Android starter currently displays the combined JSON response; it does not yet have live provider discovery, Stratum pool telemetry, a map, or controls for ASICs. The sample provider in the app is an input placeholder, not proof of a real provider contract. Set its capacity to zero until independently verified capacity is available.
