@@ -85,8 +85,10 @@ class MainActivity : Activity() {
         val efficiencyValue = efficiency.text.toString().toDoubleOrNull()
         val pueValue = pue.text.toString().toDoubleOrNull()
         val costValue = cost.text.toString().toDoubleOrNull()
-        if (targetValue == null || efficiencyValue == null || pueValue == null || costValue == null ||
-            targetValue <= 0 || efficiencyValue <= 0 || pueValue < 1 || costValue < 0) {
+        if (targetValue == null || capacityValue == null || measuredValue == null ||
+            efficiencyValue == null || pueValue == null || costValue == null ||
+            targetValue <= 0 || capacityValue < 0 || measuredValue < 0 ||
+            efficiencyValue <= 0 || pueValue < 1 || costValue < 0) {
             output.text = "Check the numeric inputs and try again."
             return
         }
@@ -96,10 +98,10 @@ class MainActivity : Activity() {
               "ceiling_ths": 10000,
               "reserve_fraction": 0.05,
               "providers": [
-                {"id":"operator-entered-provider","verified_capacity_ths":$targetValue,
-                 "quality":1.0,"latency_ms":50,"cost_per_th_day":1.0}
+                {"id":"operator-entered-provider","verified_capacity_ths":$capacityValue,
+                 "quality":1.0,"latency_ms":0,"cost_per_th_day":1.0}
               ],
-              "hashrate_samples_ths": [0.0],
+              "hashrate_samples_ths": [$measuredValue],
               "alpha": 0.35,
               "regions": [],
               "efficiency_j_th": $efficiencyValue,
